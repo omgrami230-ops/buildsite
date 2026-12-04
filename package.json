@@ -1,0 +1,14 @@
+{
+  "name": "repertoire-builds",
+  "version": "1.0.0",
+  "description": "Répertoire des builds avec accès administrateur",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "UNLICENSED",
+  "private": true
+}
