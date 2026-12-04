@@ -16,7 +16,10 @@ const SECRET = process.env.SESSION_SECRET || crypto.createHash('sha256').update(
 const DATA_DIR = process.env.DATA_DIR || process.env.RAILWAY_VOLUME_MOUNT_PATH || path.join(__dirname, 'data');
 const DATA_FILE = path.join(DATA_DIR, 'builds.json');
 const SEED_FILE = path.join(__dirname, 'seed.json');
+// La page peut être dans public/index.html (normal) ou à la racine (si le dossier public a été perdu à l'envoi)
 const PUBLIC = path.join(__dirname, 'public');
+const INDEX = [path.join(PUBLIC, 'index.html'), path.join(__dirname, 'index.html'), path.join(process.cwd(), 'public', 'index.html'), path.join(process.cwd(), 'index.html')].find((f) => fs.existsSync(f)) || null;
+const HAS_PUBLIC = !!INDEX && INDEX.startsWith(PUBLIC + path.sep);
 const SESSION_DAYS = 7;
 const MAX_BODY = 5 * 1024 * 1024;
 const CATS = ['academie', 'cours', 'village', 'ministere', 'factions', 'event'];
@@ -107,13 +110,22 @@ function today() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 const MIME = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon'};
+function serveIndex(res) {
+  if (!INDEX) {
+    res.writeHead(500, {'Content-Type': 'text/plain; charset=utf-8'});
+    return res.end('Page introuvable : le fichier public/index.html manque dans le dépôt. Vérifie que le dossier « public » a bien été envoyé sur GitHub.');
+  }
+  fs.readFile(INDEX, (e, buf) => {
+    res.writeHead(e ? 500 : 200, {'Content-Type': MIME['.html'], 'Cache-Control': 'no-cache'});
+    res.end(e ? 'Lecture de la page impossible.' : buf);
+  });
+}
 function serveStatic(req, res, pathname) {
-  let file = path.normalize(path.join(PUBLIC, pathname === '/' ? 'index.html' : pathname));
-  if (!file.startsWith(PUBLIC)) { res.writeHead(403); return res.end(); }
+  if (pathname === '/' || pathname === '/index.html' || !HAS_PUBLIC) return serveIndex(res);
+  const file = path.normalize(path.join(PUBLIC, pathname));
+  if (!file.startsWith(PUBLIC + path.sep)) return serveIndex(res);
   fs.readFile(file, (e, buf) => {
-    if (e) { // pages inconnues → l'application
-      return fs.readFile(path.join(PUBLIC, 'index.html'), (e2, b2) => { res.writeHead(e2 ? 404 : 200, {'Content-Type': MIME['.html']}); res.end(e2 ? 'Introuvable' : b2); });
-    }
+    if (e) return serveIndex(res); // adresse inconnue → l'application
     res.writeHead(200, {'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'X-Content-Type-Options': 'nosniff'});
     res.end(buf);
   });
@@ -164,4 +176,5 @@ const server = http.createServer(async (req, res) => {
 });
 
 load();
-server.listen(PORT, () => console.log(`Répertoire des builds sur le port ${PORT}`));
+console.log(INDEX ? `Page servie depuis ${INDEX}` : '[!] index.html introuvable : envoie le dossier public/ avec le reste des fichiers.');
+server.listen(PORT, '0.0.0.0', () => console.log(`Répertoire des builds sur le port ${PORT}`));
